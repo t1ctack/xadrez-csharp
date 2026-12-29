@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PecaViva } from './pecas';
+import { RUIDO } from './ruido';
 
 const MANCHAS = 10;
 const VERMELHO = '#8c0710';
@@ -16,11 +17,30 @@ export const novaPintura = (): Pintura => ({
   brilho: { value: new THREE.Color(0, 0, 0) },
 });
 
+export type Grao = 'pedra' | 'latao' | 'aco';
+
+/**
+ * A superfície de cada material, calculada no ponto exato da peça: `tinge` muda cor e roughness, `relevo` é a altura
+ * de onde sai o normal map. Como tudo vem de ruído, nenhuma peça é igual à outra e nada fica esticado.
+ */
+const GRAOS: Record<Grao, string> = {
+  pedra: `const float ESCALA = 34., FUNDO = .0042;
+    float relevo(vec3 p) { return ruido(p) * .65 + ruido(p * 2.3) * .35; }
+    void tinge(vec3 p, inout vec3 cor, inout float asp) { float nuvem = fbm(p * 2.6 + 3.), veia = smoothstep(.05, 0., abs(fbm(p * 3.4 + nuvem * 2.1) - .47));
+      cor *= .6 + .4 * nuvem; cor = mix(cor, cor * .42, veia * .6); asp = .32 + .3 * nuvem - veia * .06; }`,
+  latao: `const float ESCALA = 21., FUNDO = .011;
+    float relevo(vec3 p) { return ruido(p); }
+    void tinge(vec3 p, inout vec3 cor, inout float asp) { float uso = fbm(p * 7.); cor *= .78 + .4 * uso; asp = .27 + .34 * uso; }`,
+  aco: `const float ESCALA = 1., FUNDO = .0011;
+    float relevo(vec3 p) { return ruido(p * vec3(150., 7., 150.)); }
+    void tinge(vec3 p, inout vec3 cor, inout float asp) { float risco = ruido(p * vec3(170., 6., 170.)); cor *= .85 + .25 * risco; asp = .3 + .24 * risco; }`,
+};
+
 /**
  * Ensina um material a receber sangue. As manchas ficam presas à peça (não ao mundo), então ela continua suja
  * quando anda. O lado de dentro é vermelho: é o que aparece quando o bispo corta alguém ao meio.
  */
-export function aceitaSangue(m: THREE.MeshStandardMaterial, p: Pintura) {
+export function aceitaSangue(m: THREE.MeshStandardMaterial, p: Pintura, grao: Grao) {
   m.onBeforeCompile = s => {
     s.uniforms['manchas'] = p.manchas;
     s.uniforms['inversa'] = p.inversa;
@@ -30,22 +50,30 @@ export function aceitaSangue(m: THREE.MeshStandardMaterial, p: Pintura) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nvPeca = (inversa * modelMatrix * vec4(transformed, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 manchas[${MANCHAS}]; uniform vec3 brilho; varying vec3 vPeca; float molhado = 0.;
-        float acaso(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-        float ruido(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-          return mix(mix(mix(acaso(i), acaso(i + vec3(1,0,0)), f.x), mix(acaso(i + vec3(0,1,0)), acaso(i + vec3(1,1,0)), f.x), f.y),
-                     mix(mix(acaso(i + vec3(0,0,1)), acaso(i + vec3(1,0,1)), f.x), mix(acaso(i + vec3(0,1,1)), acaso(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        uniform vec4 manchas[${MANCHAS}]; uniform vec3 brilho; uniform mat4 inversa; varying vec3 vPeca; float molhado = 0.;
+${RUIDO} ${GRAOS[grao]}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float asperezaPropria = roughness; tinge(vPeca, diffuseColor.rgb, asperezaPropria);
         for (int i = 0; i < ${MANCHAS}; i++) { vec4 m = manchas[i]; if (m.w <= 0.) continue;
           vec2 roda = normalize(vPeca.xz + 1e-4) - normalize(m.xz + 1e-4); vec3 d = vec3(roda.x * .17, vPeca.y - m.y, roda.y * .17); d.y *= d.y < 0. ? .42 + .3 * ruido(vec3(vPeca.xz * 30., 1.)) : 1.25;
           molhado = max(molhado, smoothstep(m.w, m.w * .78, length(d) + (ruido(vPeca * 17.) - .4) * m.w * .9)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .004, .01), molhado);
         if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.34, .01, .015) * (.6 + .6 * ruido(vPeca * 22.)); molhado = 1.; }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .2, molhado);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(asperezaPropria, .13, molhado);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0., molhado);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { // Normal map procedural: a inclinação do relevo, medida na própria peça. De longe ele some, para não cintilar.
+          float perto = smoothstep(17., 7., length(vViewPosition)) * (1. - molhado * .75);
+          if (perto > .01 && gl_FrontFacing) {
+            vec3 q = vPeca * ESCALA; const vec2 e = vec2(.02, 0.); float h = relevo(q);
+            vec3 g = vec3(relevo(q + e.xyy) - h, relevo(q + e.yxy) - h, relevo(q + e.yyx) - h) / e.x * ESCALA * FUNDO;
+            g = mat3(viewMatrix) * (g * mat3(inversa));
+            normal = normalize(normal - perto * (g - dot(g, normal) * normal));
+          } }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += brilho;');
   };
-  m.customProgramCacheKey = () => 'sangue';
+  m.userData['grao'] = grao;
+  m.customProgramCacheKey = () => 'sangue-' + grao;
 }
 
 export function suja(peca: PecaViva, noMundo: THREE.Vector3, raio: number) {
@@ -79,7 +107,7 @@ export class Sangue {
 
   constructor(cena: THREE.Scene, private max: number, resolucao: number) {
     this.malha = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.25 }), max);
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12 }), max);
     this.malha.frustumCulled = false;
     this.malha.count = 0;
     for (let i = 0; i < max; i++) this.malha.setColorAt(i, this.cor.set(VERMELHO));
@@ -87,7 +115,7 @@ export class Sangue {
     this.textura = new THREE.CanvasTexture(this.tela);
     this.textura.colorSpace = THREE.SRGBColorSpace;
     this.camada = new THREE.Mesh(new THREE.PlaneGeometry(9, 9),
-      new THREE.MeshStandardMaterial({ map: this.textura, transparent: true, roughness: 0.16, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      new THREE.MeshStandardMaterial({ map: this.textura, bumpMap: this.textura, bumpScale: 1.6, transparent: true, roughness: 0.24, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.camada.rotation.x = -Math.PI / 2;
     this.camada.position.y = 0.004;
     this.camada.receiveShadow = true;

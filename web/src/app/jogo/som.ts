@@ -1,12 +1,16 @@
 import type { Tipo } from '../cena/pecas';
+import { Musica } from './musica';
 
-/** Todos os sons nascem aqui, por código, na hora. Não há nenhum arquivo de áudio. */
+/** Todos os efeitos sonoros nascem aqui, por código, na hora. Só a trilha é gravada. */
 export class Som {
   private ctx?: AudioContext;
   private saida!: GainNode;
   private sala!: ConvolverNode;
   private chiado!: AudioBuffer;
   volume = 0.8;
+  musica?: Musica;
+  private volumeMusica = 0.5;
+  private tocando = false;
 
   /** O navegador só libera som depois de um toque, então isto roda no primeiro clique. */
   acorda() {
@@ -30,7 +34,14 @@ export class Som {
     const s = c.createGain();
     s.gain.value = 0.3;
     this.sala.connect(s).connect(this.saida);
+    this.musica = new Musica(c);
+    this.musica.ajusta(this.volumeMusica);
+    if (this.tocando) void this.musica.toca();
   }
+
+  /** A trilha pode ser pedida antes do primeiro toque; ela espera o som ser liberado. */
+  trilha(liga: boolean) { this.tocando = liga; if (liga) void this.musica?.toca(); else this.musica?.para(); }
+  ajustaMusica(v: number) { this.volumeMusica = v; this.musica?.ajusta(v); }
 
   ajusta(v: number) {
     this.volume = v;
@@ -133,9 +144,4 @@ export class Som {
   vitoria() { [523, 659, 784, 1047].forEach((f, i) => { this.tom('triangle', f, f, i === 3 ? 1.2 : 0.22, 0.24, i * 0.15); this.tom('sawtooth', f / 2, f / 2, i === 3 ? 1 : 0.2, 0.07, i * 0.15); }); }
   derrota() { [392, 370, 349, 262].forEach((f, i) => this.tom('triangle', f, i === 3 ? f * 0.94 : f, i === 3 ? 1.3 : 0.3, 0.22, i * 0.26)); }
   empate() { [440, 440, 415].forEach((f, i) => this.tom('triangle', f, f, 0.35, 0.18, i * 0.24)); }
-  miado() {
-    this.tom('sawtooth', 520, 830, 0.16, 0.05, 0, 0.05);
-    this.tom('sine', 540, 860, 0.18, 0.13, 0, 0.05);
-    this.tom('sine', 860, 430, 0.4, 0.13, 0.16, 0.02);
-  }
 }

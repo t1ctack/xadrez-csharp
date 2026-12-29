@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Acontecimento } from '../jogo/motor';
 import type { Som } from '../jogo/som';
+import { Casas } from './casas';
 import { anda, ATAQUES, empate, mate, Palco, promove, roque, vira, xeque } from './coreografias';
 import { Efeitos } from './efeitos';
-import { Gato } from './gato';
+import { poeira } from './fumaca';
+import { assa } from './materiais';
 import { criaPeca, descarta, Lado, PecaViva, Tipo } from './pecas';
+import { LUMINARIA, Movel, Pos } from './pos';
+import { oscila } from './ruido';
 import { Sangue } from './sangue';
 import { arco, entra, mistura, suave, Tempo } from './tempo';
 
@@ -16,7 +20,10 @@ const casaEm = (x: number, z: number) => {
   return c >= 0 && c < 8 && l >= 0 && l < 8 ? String.fromCharCode(97 + c, 49 + l) : null;
 };
 
-export interface Opcoes { cores: Record<Lado, string>; sangue: boolean; ritmo: number; cameraDeLuta: boolean; }
+/** No automático, o jogo começa com tudo e tira efeitos só se o aparelho não acompanhar. */
+export type Graficos = 'auto' | 'alto' | 'leve';
+
+export interface Opcoes { cores: Record<Lado, string>; sangue: boolean; ritmo: number; cameraDeLuta: boolean; graficos: Graficos; menosMovimento: boolean; }
 
 /** O palco 3D: tabuleiro, câmera, luzes e as peças. Não conhece as regras; só mostra o que o motor contou. */
 export class Cena {
@@ -29,20 +36,19 @@ export class Cena {
   private readonly fx: Efeitos;
   private readonly sangue: Sangue;
   private readonly palco: Palco;
-  private readonly gato: Gato;
   private readonly pecas = new Map<string, PecaViva>();
   private readonly mortas = new Set<PecaViva>();
-  private readonly marcas: THREE.Mesh[] = [];
+  private readonly casas = new Casas();
+  private readonly pos: Pos;
+  private readonly poeira;
   private readonly led: THREE.MeshBasicMaterial;
   private readonly luzLed: THREE.PointLight;
   private readonly corLed = new THREE.Color('#2f8cff');
-  private readonly escolhida: THREE.Mesh;
-  private readonly rastro: THREE.Mesh[] = [];
   private readonly orbita = { az: 0, azA: 0, el: 0.76, elA: 0.76, zoom: 1, zoomA: 1 };
   private readonly foco = { k: 0, longe: 4, alvo: new THREE.Vector3(), lado: new THREE.Vector3(0, 0, 1) };
   private readonly dedos = new Map<number, { x: number; y: number }>();
   private readonly celular = matchMedia('(pointer: coarse)').matches;
-  private opcoes: Opcoes = { cores: { brancas: '#f3ead8', pretas: '#2b2f3a' }, sangue: true, ritmo: 1, cameraDeLuta: true };
+  private opcoes: Opcoes = { cores: { brancas: '#f3ead8', pretas: '#2b2f3a' }, sangue: true, ritmo: 1, cameraDeLuta: true, graficos: 'auto', menosMovimento: false };
   private quadro = 0;
   private antes = 0;
   private relogio = 0;
@@ -50,6 +56,9 @@ export class Cena {
   private pinca = 0;
   private parado = false;
   private medidas: number[] = [];
+  /** Peças que podem ser capturadas pela escolhida: pulsam em vermelho. */
+  private ameacadas: PecaViva[] = [];
+  private graficos: Graficos | null = null;
   private readonly redimensiona = new ResizeObserver(() => this.tamanho());
 
   constructor(private tela: HTMLCanvasElement, private som: Som) {
@@ -58,42 +67,37 @@ export class Cena {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.12;
+    r.toneMappingExposure = 0.98;
     r.localClippingEnabled = true;
 
     const ambiente = new THREE.PMREMGenerator(r);
     this.cena.environment = ambiente.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.cena.environmentIntensity = 0.34;
+    this.cena.environmentIntensity = 0.36;
     ambiente.dispose();
     this.cena.background = new THREE.Color('#07080c');
     this.cena.fog = new THREE.Fog('#07080c', 16, 44);
 
-    const sol = new THREE.DirectionalLight('#ffe2b8', 2.7);
-    sol.position.set(-4.5, 9, 3.5);
+    const sol = new THREE.DirectionalLight('#ffe2b8', 2.05);
+    sol.position.copy(LUMINARIA);
     sol.castShadow = true;
     sol.shadow.mapSize.setScalar(this.celular ? 1024 : 2048);
     Object.assign(sol.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 2, far: 20 });
     sol.shadow.bias = -0.0004;
     sol.shadow.normalBias = 0.025;
-    const contra = new THREE.DirectionalLight('#6f9dff', 1.15);
+    const contra = new THREE.DirectionalLight('#6f9dff', 0.8);
     contra.position.set(5, 5, -7);
     this.cena.add(sol, contra, new THREE.HemisphereLight('#8fa8d8', '#2a1a12', 0.45));
 
     this.led = new THREE.MeshBasicMaterial({ color: this.corLed });
+    this.poeira = poeira(this.celular ? 90 : 200);
     this.luzLed = new THREE.PointLight(this.corLed, 14, 11, 1.7);
     this.luzLed.position.set(0, -0.25, 0);
     this.monta();
     this.sangue = new Sangue(this.cena, this.celular ? 420 : 800, this.celular ? 720 : 1080);
     this.fx = new Efeitos(this.cena, this.tempo, this.celular ? 140 : 260);
-    this.gato = new Gato();
-    this.gato.raiz.position.set(-6.1, -0.62, 0.4);
-    this.gato.raiz.rotation.y = -Math.PI / 2 - 0.15;
-    this.gato.raiz.scale.setScalar(1.12);
-    this.cena.add(this.gato.raiz);
 
-    this.escolhida = this.marca(new THREE.RingGeometry(0.4, 0.47, 40), '#ffd36b');
-    this.escolhida.visible = false;
-    for (let i = 0; i < 2; i++) { const m = this.marca(new THREE.PlaneGeometry(0.98, 0.98), '#ffb84d', 0.2); m.visible = false; this.rastro.push(m); }
+    this.cena.add(this.casas.grupo, this.poeira.malha);
+    this.pos = new Pos(r, this.cena, this.camera, this.celular);
 
     this.palco = {
       cena: this.cena, tempo: this.tempo, som, fx: this.fx, sangue: this.sangue,
@@ -109,44 +113,13 @@ export class Cena {
 
   // ------------------------------------------------------------------ cenário
 
-  private marca(g: THREE.BufferGeometry, cor: string, opacidade = 0.9) {
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: opacidade, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = 0.012;
-    this.cena.add(m);
-    return m;
-  }
-
   private monta() {
-    // Tabuleiro: casas de mármore e madeira desenhadas em um canvas.
-    const lado = this.celular ? 1024 : 1536, c = document.createElement('canvas'), x = c.getContext('2d')!, k = lado / 9;
+    // Só as letras são desenhadas à mão. Madeira, mármore e latão vêm do ruído, em materiais.ts.
+    const lado = this.celular ? 1024 : 2048, c = document.createElement('canvas'), x = c.getContext('2d')!, k = lado / 9;
     c.width = c.height = lado;
-    x.fillStyle = '#17110d';
+    x.fillStyle = '#000';
     x.fillRect(0, 0, lado, lado);
-    for (let l = 0; l < 8; l++)
-      for (let q = 0; q < 8; q++) {
-        const clara = (l + q) % 2 === 0, px = (q + 0.5) * k, py = (l + 0.5) * k;
-        x.save();
-        x.beginPath();
-        x.rect(px, py, k, k);
-        x.clip();
-        x.fillStyle = clara ? '#cdb893' : '#4a2f20';
-        x.fillRect(px, py, k, k);
-        for (let i = 0; i < 26; i++) {
-          x.strokeStyle = clara ? `rgba(${Math.random() < 0.5 ? '120,92,58' : '244,230,204'},${0.05 + Math.random() * 0.12})` : `rgba(${Math.random() < 0.6 ? '20,10,6' : '134,88,58'},${0.08 + Math.random() * 0.18})`;
-          x.lineWidth = 0.5 + Math.random() * 2.4;
-          x.beginPath();
-          const y = py + Math.random() * k, o = (Math.random() - 0.5) * k * 0.35;
-          x.moveTo(px, y);
-          x.bezierCurveTo(px + k * 0.3, y + o, px + k * 0.6, y - o, px + k, y + o * 0.4);
-          x.stroke();
-        }
-        x.strokeStyle = 'rgba(0,0,0,.4)';
-        x.lineWidth = lado / 700;
-        x.strokeRect(px, py, k, k);
-        x.restore();
-      }
-    x.fillStyle = '#c9a468';
+    x.fillStyle = '#fff';
     x.font = `600 ${k * 0.24}px Archivo, system-ui, sans-serif`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
@@ -160,10 +133,9 @@ export class Cena {
         x.restore();
       }
     }
-    const mapa = new THREE.CanvasTexture(c);
-    mapa.colorSpace = THREE.SRGBColorSpace;
-    mapa.anisotropy = 8;
-    const topo = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshStandardMaterial({ map: mapa, roughness: 0.34, metalness: 0.06 }));
+    const letras = new THREE.CanvasTexture(c);
+    const topo = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), assa(this.render, 'tabuleiro', lado, letras));
+    letras.dispose();
     topo.rotation.x = -Math.PI / 2;
     topo.receiveShadow = true;
     const caixa = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.42, 9.3), new THREE.MeshStandardMaterial({ color: '#1b120d', roughness: 0.45, metalness: 0.1 }));
@@ -179,24 +151,9 @@ export class Cena {
     }
 
     // Mesa redonda de madeira escura.
-    const m = document.createElement('canvas'), y = m.getContext('2d')!;
-    m.width = m.height = 512;
-    y.fillStyle = '#2a1a11';
-    y.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 260; i++) {
-      y.strokeStyle = `rgba(${Math.random() < 0.5 ? '10,5,3' : '92,58,36'},${0.08 + Math.random() * 0.2})`;
-      y.lineWidth = 0.5 + Math.random() * 3;
-      const h = Math.random() * 512;
-      y.beginPath();
-      y.moveTo(0, h);
-      y.bezierCurveTo(170, h + Math.random() * 14 - 7, 340, h + Math.random() * 14 - 7, 512, h);
-      y.stroke();
-    }
-    const veio = new THREE.CanvasTexture(m);
-    veio.colorSpace = THREE.SRGBColorSpace;
-    veio.wrapS = veio.wrapT = THREE.RepeatWrapping;
-    veio.repeat.set(2.5, 2.5);
-    const mesa = new THREE.Mesh(new THREE.CylinderGeometry(9.4, 9.1, 0.5, 72), new THREE.MeshStandardMaterial({ map: veio, roughness: 0.42, metalness: 0.05 }));
+    const veio = assa(this.render, 'mesa', this.celular ? 512 : 1024);
+    for (const t of [veio.map, veio.normalMap, veio.roughnessMap]) t!.repeat.set(3, 3);
+    const mesa = new THREE.Mesh(new THREE.CylinderGeometry(9.4, 9.1, 0.5, 96), veio);
     mesa.position.y = -0.87;
     mesa.receiveShadow = true;
     this.cena.add(mesa);
@@ -218,6 +175,15 @@ export class Cena {
     Object.assign(this.opcoes, o);
     this.tempo.ritmo = this.opcoes.ritmo;
     this.sangue.ligado = this.opcoes.sangue;
+    this.fx.calmo = this.opcoes.menosMovimento;
+    this.pos.borrao = !this.opcoes.menosMovimento;
+    if (o.graficos && o.graficos !== this.graficos) {
+      this.graficos = o.graficos;
+      this.pos.nivel = o.graficos === 'leve' ? 0 : 2;
+      this.render.setPixelRatio(Math.min(devicePixelRatio, o.graficos === 'leve' ? 1.25 : this.celular ? 1.75 : 2));
+      this.medidas = [];
+      this.tamanho();
+    }
     for (const p of this.pecas.values()) {
       p.materiais[0].color.set(this.opcoes.cores[p.lado]);
       if (p.orbe) { const m = p.orbe.material as THREE.MeshStandardMaterial; m.color.set(this.opcoes.cores[p.lado]); m.emissive.set(this.opcoes.cores[p.lado]); }
@@ -275,7 +241,6 @@ export class Cena {
     this.mostra([]);
     this.marcaLance(a.de, a.para);
     const ate = posicaoDa(a.para), p = this.palco, rival: Lado = a.cor === 'brancas' ? 'pretas' : 'brancas';
-    this.gato.olha(ate);
     if (a.captura) {
       const vitima = this.pecas.get(a.captura.casa);
       if (vitima) {
@@ -284,7 +249,6 @@ export class Cena {
         this.mortas.add(vitima);
         if (this.opcoes.cameraDeLuta) this.aproxima(peca.raiz.position, vitima.raiz.position, peca.tipo === 'rei' ? 'alto' : peca.tipo === 'torre' ? 'meio' : 'perto');
         await ATAQUES[peca.tipo](p, peca, vitima);
-        this.gato.assusta();
       }
     }
     this.pecas.delete(a.de);
@@ -310,7 +274,6 @@ export class Cena {
       this.mortas.add(rei);
       this.pecas.delete(rei.casa);
       await mate(p, rei, this.opcoes.cores[a.cor], [...this.pecas.values()].filter(x => x.lado === a.cor));
-      this.gato.assusta();
       void this.afasta();
     } else if (a.final) await empate(p, [...this.pecas.values()].filter(x => x.tipo === 'rei'));
     else if (a.xeque && rei) await xeque(p, rei);
@@ -330,24 +293,12 @@ export class Cena {
 
   /** Destaca a peça escolhida e para onde ela pode ir. */
   mostra(lances: { para: string; captura: boolean }[], de?: string) {
-    for (const m of this.marcas) { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    this.marcas.length = 0;
-    this.escolhida.visible = !!de;
-    if (de) { const p = posicaoDa(de); this.escolhida.position.set(p.x, 0.013, p.z); }
-    for (const l of lances) {
-      const m = l.captura ? this.marca(new THREE.RingGeometry(0.39, 0.48, 40), '#ff3b30', 0.95) : this.marca(new THREE.CircleGeometry(0.13, 24), '#7dffb0', 0.75);
-      const p = posicaoDa(l.para);
-      m.position.set(p.x, 0.014, p.z);
-      this.marcas.push(m);
-    }
+    for (const p of this.ameacadas) p.pintura.brilho.value.setRGB(0, 0, 0);
+    this.ameacadas = de ? lances.filter(l => l.captura).flatMap(l => this.pecas.get(l.para) ?? []) : [];
+    this.casas.mostra(lances, de);
   }
 
-  marcaLance(...casas: string[]) {
-    this.rastro.forEach((m, i) => {
-      m.visible = !!casas[i];
-      if (casas[i]) { const p = posicaoDa(casas[i]); m.position.set(p.x, 0.01, p.z); }
-    });
-  }
+  marcaLance(...casas: string[]) { this.casas.marcaLance(casas); }
 
   vez(lado: Lado) { this.corLed.set(this.opcoes.cores[lado]); const h = { h: 0, s: 0, l: 0 }; this.corLed.getHSL(h); if (h.l < 0.35) this.corLed.setHSL(h.h, Math.min(1, h.s + 0.35), 0.5); }
 
@@ -443,6 +394,8 @@ export class Cena {
     this.render.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.poeira.u.altura.value = this.render.getDrawingBufferSize(new THREE.Vector2()).y;
+    this.pos.tamanho();
   }
 
   private readonly posA = new THREE.Vector3();
@@ -465,9 +418,15 @@ export class Cena {
     this.posB.copy(f.alvo).addScaledVector(f.lado, perto * 0.86).setY(f.alvo.y + perto * 0.42);
     this.camera.position.lerpVectors(this.posA, this.posB, f.k);
     this.alvoA.lerp(f.alvo, f.k);
-    const t = this.fx.tremor ** 2 * 0.17;
-    if (t > 0) { this.camera.position.x += (Math.random() - 0.5) * t; this.camera.position.y += (Math.random() - 0.5) * t; this.alvoA.x += (Math.random() - 0.5) * t * 0.6; }
     this.camera.lookAt(this.alvoA);
+    const t = this.fx.tremor ** 2 * (this.opcoes.menosMovimento ? 0.02 : 0.085), r = this.relogio;
+    if (t > 0) {
+      this.camera.position.x += oscila(r, 1) * t;
+      this.camera.position.y += oscila(r, 2) * t;
+      this.camera.rotateZ(oscila(r, 3) * t * 0.16);
+      this.camera.rotateX(oscila(r, 4) * t * 0.12);
+    }
+    this.camera.updateMatrixWorld();
   }
 
   private roda(agora: number) {
@@ -485,27 +444,35 @@ export class Cena {
     this.relogio += dt;
     this.fx.avanca(d);
     this.sangue.avanca(d, this.pecas.values());
-    this.gato.avanca(dt);
-    this.led.color.lerp(this.corLed, 1 - Math.exp(-dt * 5));
-    this.luzLed.color.copy(this.led.color);
-    (this.escolhida.material as THREE.MeshBasicMaterial).opacity = 0.75 + 0.25 * Math.sin(this.relogio * 6);
+    this.luzLed.color.lerp(this.corLed, 1 - Math.exp(-dt * 5));
+    this.led.color.copy(this.luzLed.color).multiplyScalar(1.35);
+    this.casas.avanca(dt);
+    for (const p of this.ameacadas) p.pintura.brilho.value.setRGB(0.42 + 0.3 * Math.sin(this.relogio * 6.5), 0.01, 0);
+    this.poeira.u.tempo.value = this.relogio;
+    const moveis: Movel[] = [];
     for (const p of [...this.pecas.values(), ...this.mortas]) {
       p.raiz.updateMatrixWorld();
       p.pintura.inversa.value.copy(p.raiz.matrixWorld).invert();
+      if (p.raiz.visible) moveis.push(...p.moveis);
     }
     this.poseCamera(dt);
-    this.render.render(this.cena, this.camera);
+    this.pos.desenha(dt, this.relogio, moveis, this.foco.k);
   }
 
-  /** Se o aparelho não acompanha, diminui a resolução aos poucos. */
+  /** Se o aparelho não acompanha, abre mão primeiro de um pouco de nitidez, depois dos efeitos. */
   private adapta(real: number) {
-    if (real <= 0 || real > 0.5) return;
+    if (this.graficos !== 'auto' || real <= 0 || real > 0.5) return;
     this.medidas.push(real);
-    if (this.medidas.length < 50) return;
-    const meio = this.medidas.sort((a, b) => a - b)[25];
+    if (this.medidas.length < 45) return;
+    const meio = this.medidas.sort((a, b) => a - b)[22];
     this.medidas = [];
+    if (meio < 0.024) return;
     const pr = this.render.getPixelRatio();
-    if (meio > 0.03 && pr > 0.8) { this.render.setPixelRatio(Math.max(0.8, pr * 0.82)); this.tamanho(); }
+    if (pr > 1.3) this.render.setPixelRatio(Math.max(1.25, pr * 0.8));
+    else if (this.pos.nivel) this.pos.nivel--;
+    else if (pr > 0.8) this.render.setPixelRatio(Math.max(0.8, pr * 0.85));
+    else return;
+    this.tamanho();
   }
 
   /** Para o laço; os testes desenham quadro a quadro com `passo`. */
@@ -518,6 +485,7 @@ export class Cena {
     cancelAnimationFrame(this.quadro);
     this.tempo.cancela();
     this.redimensiona.disconnect();
+    this.pos.destroi();
     this.render.dispose();
   }
 }

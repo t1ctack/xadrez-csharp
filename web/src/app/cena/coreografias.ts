@@ -21,6 +21,10 @@ export interface Palco {
 
 type Ataque = (p: Palco, a: PecaViva, v: PecaViva) => Promise<void>;
 
+const POEIRA = '#8d7a66';
+/** Uma névoa vermelha que fica no ar depois do golpe. */
+const nevoa = (p: Palco, onde: THREE.Vector3, n: number, tam: number) => { if (p.sangue.ligado) p.fx.fumaca.solta(onde, '#7a0810', n, { abre: 1.3, sobe: 0.7, tam, vida: 0.8, forca: 0.5, espalha: 0.12 }); };
+
 const alto = (p: PecaViva, k = 0.6) => p.raiz.position.clone().add(new THREE.Vector3(0, p.altura * k, 0));
 const rumo = (de: THREE.Vector3, ate: THREE.Vector3) => ate.clone().sub(de).setY(0).normalize();
 const giroPara = (d: THREE.Vector3) => Math.atan2(-d.x, -d.z);
@@ -88,7 +92,8 @@ const peao: Ataque = async (p, a, v) => {
   p.som.soco();
   p.fx.tremor = 0.28;
   p.fx.onda(v.raiz.position, '#ffffff', 0.9, 0.3);
-  p.fx.brilha(onde, '#ffe2a0', 16, 3, { vida: 0.35 });
+  p.fx.brilha(onde, '#ffe2a0', 22, 3.6, { vida: 0.35 });
+  p.fx.fumaca.solta(v.raiz.position, POEIRA, 7, { tam: 0.22, forca: 0.3 });
   v.morrendo = true;
   p.tempo.lento = 0.25;
   await p.tempo.anima(0.03, k => { v.corpo.scale.set(1 + 0.2 * k, 1 - 0.16 * k, 1 + 0.2 * k); });
@@ -100,7 +105,7 @@ const peao: Ataque = async (p, a, v) => {
     v.raiz.position.copy(de).addScaledVector(d, 0.42 * k);
     v.raiz.position.y = arco(Math.min(1, k * 1.15)) * 0.3 + 0.12 * k;
     v.corpo.rotation.x = 1.52 * k;
-  }, linear).then(() => { p.som.madeira(0.9); p.fx.tremor = 0.1; });
+  }, linear).then(() => { p.som.madeira(0.9); p.fx.tremor = 0.1; p.fx.fumaca.solta(v.raiz.position.clone().setY(0.05), POEIRA, 6, { tam: 0.24, forca: 0.28 }); });
   await Promise.all([cai, volta(p, 0.3), p.tempo.anima(0.35, k => { a.corpo.rotation.x = -0.24 * (1 - k); a.corpo.rotation.y = 0.35 * (1 - k); })]);
   await p.tempo.anima(0.3, k => { v.raiz.scale.setScalar(1 - k); }, entra);
   p.fx.brilha(v.raiz.position, p.cor(v), 14, 1, { vida: 0.5, sobe: 0.8 });
@@ -128,6 +133,8 @@ const torre: Ataque = async (p, a, v) => {
   p.fx.quebra(chao, p.cor(v), 34, 2.4, 0.5);
   p.fx.onda(alvo, '#ff5a4a', 2.4, 0.5);
   p.fx.clarao(alvo, '#ff4030', 24, 0.35);
+  p.fx.fumaca.solta(alvo, POEIRA, 18, { abre: 3.6, tam: 0.42, vida: 1.2, forca: 0.5, espalha: 0.35 });
+  nevoa(p, chao, 9, 0.4);
   sacode(p, alvo, [a, v], 0.24);
   await p.tempo.anima(0.055, k => { a.raiz.position.y = v.altura * 0.92 * (1 - k) + 0.05; v.raiz.scale.set(1 + 0.75 * k, 1 - 0.95 * k, 1 + 0.75 * k); }, linear);
   await p.tempo.anima(0.22, k => a.corpo.scale.set(1 + 0.16 * arco(k), 1 - 0.16 * arco(k), 1 + 0.16 * arco(k)));
@@ -153,7 +160,7 @@ function divide(p: Palco, v: PecaViva, altura: number, normalLocal: THREE.Vector
       let c = novos.get(m) as THREE.MeshStandardMaterial | undefined;
       if (!c) {
         c = m.clone();
-        if (v.materiais.includes(m)) aceitaSangue(c, pintura);
+        if (v.materiais.includes(m)) aceitaSangue(c, pintura, m.userData['grao']);
         c.side = THREE.DoubleSide;
         c.clippingPlanes = [plano];
         c.clipShadows = true;
@@ -216,12 +223,13 @@ const bispo: Ataque = async (p, a, v) => {
   await Promise.all([naMao(p, a.direita, 0.34, [0.46, 0.98, 0.12], [-0.4, 0, -1.2]), p.tempo.anima(0.34, k => (a.corpo.rotation.y = -0.75 * k)), treme(p, v, 0.34)]);
   await p.tempo.espera(0.12);
   p.som.cortar();
-  p.fx.corte(a.raiz.position.clone().setY(v.altura * 0.52), giroPara(d), 0.38, 1.12);
+  p.fx.corte(a.raiz.position.clone().setY(v.altura * 0.52), giroPara(d), 0.38, 1.16);
   await Promise.all([naMao(p, a.direita, 0.085, [-0.42, 0.5, -0.34], [-1.5, 0.3, 1.5], linear), p.tempo.anima(0.085, k => (a.corpo.rotation.y = mistura(-0.75, 0.85, k)), linear)]);
   p.fx.brilha(alto(v, 0.52), '#ffffff', 12, 2.4, { vida: 0.25 });
   // Um instante de silêncio, como nos filmes de samurai.
   await p.tempo.espera(0.38);
   p.fx.tremor = 0.2;
+  nevoa(p, alto(v, 0.52), 7, 0.26);
   await Promise.all([talha(p, v, d, 1.35), p.tempo.espera(0.3).then(() => Promise.all([volta(p, 0.45), p.tempo.anima(0.45, k => (a.corpo.rotation.y = 0.85 * (1 - k)))]))]);
   p.some(v);
 };
@@ -248,12 +256,15 @@ const cavalo: Ataque = async (p, a, v) => {
   p.fx.onda(v.raiz.position, '#fff3cf', 1.6, 0.35);
   p.fx.brilha(onde, '#ffe9b0', 26, 4.4, { vida: 0.4 });
   p.sangue.espirra(onde, 14, 2, { lado: d });
+  p.fx.fumaca.solta(a.raiz.position, POEIRA, 12, { abre: 2, tam: 0.3, forca: 0.42 });
   p.tempo.lento = 0.18;
   await p.tempo.anima(0.03, () => {}, linear);
   p.tempo.lento = 1;
   p.som.voando();
   const de = v.raiz.position.clone(), giro = new THREE.Vector3(1.3, 0.3, 0.5).normalize(), q0 = v.raiz.quaternion.clone();
+  let rastro = 0;
   const voo = p.tempo.anima(1.25, k => {
+    if (k >= rastro && k < 0.7) { rastro = k + 0.035; p.fx.fumaca.solta(v.raiz.position, POEIRA, 1, { abre: 0.2, tam: 0.26, vida: 0.7, forca: 0.34 }); p.fx.brilha(v.raiz.position, p.cor(v), 2, 0.8, { vida: 0.5 }); }
     v.raiz.position.copy(de).addScaledVector(d, 15 * k);
     v.raiz.position.y = 7.2 * k - 3.4 * k * k;
     v.raiz.quaternion.copy(q0).premultiply(new THREE.Quaternion().setFromAxisAngle(giro, k * 21));
@@ -281,7 +292,10 @@ async function explode(p: Palco, v: PecaViva, cor: string, forca = 1) {
   p.fx.clarao(onde, cor, 60, 0.6);
   p.fx.onda(chao, cor, 3 * forca, 0.65);
   p.fx.quebra(onde, p.cor(v), 52, 2.9 * forca, 0.4);
-  p.fx.brilha(onde, cor, 60, 4.2, { vida: 0.8 });
+  p.fx.brilha(onde, cor, 70, 5, { vida: 0.8 });
+  p.fx.fumaca.solta(onde, new THREE.Color(cor).lerp(new THREE.Color('#ffffff'), 0.15).multiplyScalar(1.3), 12, { abre: 2.4, sobe: 1, tam: 0.42, vida: 1.1, forca: 0.55, espalha: 0.25 });
+  p.fx.fumaca.solta(chao, POEIRA, 12, { abre: 3.8, tam: 0.38, vida: 1.1, forca: 0.4, espalha: 0.3 });
+  nevoa(p, onde, 10, 0.4);
   p.sangue.espirra(onde, 260, 3 * forca, { sobe: 0.8 });
   p.sangue.poca(chao.x, chao.z, 0.58);
   sacode(p, chao, [v]);
@@ -344,6 +358,7 @@ const rei: Ataque = async (p, a, v) => {
     p.fx.corte(a.raiz.position.clone().setY(v.altura * (s > 0 ? 0.62 : 0.45)), giroPara(d), 0.4 * s, 1.12);
     await naMao(p, a.direita, 0.075, [-0.42 * s, 0.5, -0.4], [-1.5, 0, 1.4 * s], linear);
     p.sangue.espirra(alto(v, 0.58), 46, 2.1, { lado: d, sobe: 1.1 });
+    nevoa(p, alto(v, 0.58), 4, 0.22);
     p.som.jorro(0.35);
     p.fx.tremor = 0.3;
   }
@@ -398,6 +413,7 @@ export async function anda(p: Palco, a: PecaViva, ate: THREE.Vector3) {
     await p.tempo.anima(dur + 0.1, k => { a.raiz.position.lerpVectors(de, ate, k); a.raiz.position.y = 1.15 * arco(k); a.corpo.rotation.x = 0.4 * Math.cos(k * Math.PI) * arco(k); });
     a.corpo.rotation.x = 0;
     p.som.casco();
+    p.fx.fumaca.solta(ate, POEIRA, 8, { abre: 1.7, tam: 0.22, vida: 0.7, forca: 0.32, espalha: 0.3 });
     return;
   }
   if (a.tipo === 'torre') p.som.arrasta(dur);
@@ -410,6 +426,7 @@ export async function anda(p: Palco, a: PecaViva, ate: THREE.Vector3) {
   a.raiz.position.copy(ate);
   a.corpo.rotation.x = 0;
   p.som.pousa(a.tipo);
+  p.fx.fumaca.solta(ate, POEIRA, a.tipo === 'torre' ? 8 : 5, { abre: 1.5, sobe: 0.1, tam: 0.17, vida: 0.6, forca: 0.24, espalha: 0.3 });
 }
 
 /** Roque: o rei dá dois passos e a torre salta por cima dele. */
@@ -425,6 +442,7 @@ export async function roque(p: Palco, rei_: PecaViva, torre_: PecaViva, reiAte: 
   p.som.roque();
   p.fx.tremor = 0.3;
   p.fx.onda(torreAte, p.cor(torre_), 1.1, 0.4);
+  p.fx.fumaca.solta(torreAte, POEIRA, 12, { abre: 2.4, tam: 0.3, forca: 0.42, espalha: 0.3 });
   await p.tempo.anima(0.2, k => torre_.corpo.scale.set(1 + 0.14 * arco(k), 1 - 0.16 * arco(k), 1 + 0.14 * arco(k)));
 }
 

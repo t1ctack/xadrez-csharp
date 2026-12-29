@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Movel } from './pos';
 import { aceitaSangue, novaPintura, Pintura } from './sangue';
 
 export type Tipo = 'peao' | 'cavalo' | 'bispo' | 'torre' | 'dama' | 'rei';
@@ -18,6 +19,7 @@ export interface PecaViva {
   esquerda?: THREE.Object3D;
   pernas?: THREE.Object3D;
   orbe?: THREE.Mesh;
+  moveis: Movel[];
   pintura: Pintura;
   materiais: THREE.MeshStandardMaterial[];
   altura: number;
@@ -45,6 +47,8 @@ const junta = (...gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map(g => {
 const BASE: [number, number][] = [[0, 0], [0.36, 0], [0.375, 0.03], [0.37, 0.09], [0.32, 0.12], [0.33, 0.16], [0.27, 0.2]];
 const anel = (r: number, y: number, t = 0.022) => em(new THREE.TorusGeometry(r, t, 8, 28), 0, y, 0, Math.PI / 2);
 
+const PESCOCO = -0.36;
+
 const corpos: Record<Tipo, () => THREE.BufferGeometry> = {
   peao: () => junta(torno([...BASE, [0.2, 0.28], [0.14, 0.42], [0.125, 0.52], [0.2, 0.55], [0.205, 0.585], [0.12, 0.61], [0, 0.62]]),
     em(new THREE.SphereGeometry(0.21, 24, 18), 0, 0.76, 0)),
@@ -57,9 +61,11 @@ const corpos: Record<Tipo, () => THREE.BufferGeometry> = {
   // O cavalo tem corpo inteiro: sem patas de verdade, não existe coice.
   cavalo: () => junta(
     em(new THREE.CapsuleGeometry(0.165, 0.26, 8, 18), 0, 0.62, 0.02, Math.PI / 2),
-    em(new THREE.CapsuleGeometry(0.105, 0.3, 6, 16), 0, 0.86, -0.22, -0.55),
-    em(new RoundedBoxGeometry(0.17, 0.19, 0.36, 4, 0.07), 0, 1.06, -0.4, 0.42),
-    em(new THREE.ConeGeometry(0.04, 0.13, 8), 0.055, 1.24, -0.27, -0.1), em(new THREE.ConeGeometry(0.04, 0.13, 8), -0.055, 1.24, -0.27, -0.1),
+    em(new THREE.SphereGeometry(0.17, 20, 16), 0, 0.7, -0.15),
+    em(new THREE.CylinderGeometry(0.085, 0.155, 0.48, 20), 0, 0.92, -0.23, PESCOCO), em(new THREE.SphereGeometry(0.098, 18, 14), 0, 1.13, -0.31),
+    // A cabeça aponta para baixo e para a frente; as orelhas nascem dentro da nuca.
+    em(new RoundedBoxGeometry(0.17, 0.19, 0.24, 5, 0.075), 0, 1.12, -0.39, -0.5), em(new RoundedBoxGeometry(0.125, 0.135, 0.27, 5, 0.055), 0, 1.02, -0.55, -0.5),
+    ...[-1, 1].map(s => em(new THREE.ConeGeometry(0.038, 0.17, 10), 0.052 * s, 1.255, -0.325, -0.12, 0, -0.2 * s)),
     ...[-1, 1].map(s => em(new THREE.CapsuleGeometry(0.048, 0.32, 4, 10), 0.1 * s, 0.37, -0.15)))
 };
 
@@ -72,7 +78,7 @@ const detalhes: Record<Tipo, () => THREE.BufferGeometry> = {
   rei: () => junta(anel(0.335, 0.12), anel(0.22, 0.945, 0.026), anel(0.225, 1.37, 0.028),
     em(new RoundedBoxGeometry(0.055, 0.25, 0.05, 2, 0.012), 0, 1.57, 0), em(new RoundedBoxGeometry(0.17, 0.055, 0.05, 2, 0.012), 0, 1.6, 0)),
   cavalo: () => junta(torno([[0, 0], [0.36, 0], [0.375, 0.03], [0.36, 0.09], [0.3, 0.12], [0, 0.125]]),
-    ...Array.from({ length: 6 }, (_, i) => em(new RoundedBoxGeometry(0.05, 0.11, 0.09, 2, 0.02), 0, 1.2 - i * 0.075, -0.24 + i * 0.05, -0.5)),
+    ...Array.from({ length: 6 }, (_, i) => em(new RoundedBoxGeometry(0.052, 0.12, 0.1, 2, 0.022), 0, 1.195 - i * 0.082, -0.215 + i * 0.047, PESCOCO)),
     ...[-1, 1].map(s => em(new THREE.CylinderGeometry(0.055, 0.062, 0.07, 10), 0.1 * s, 0.16, -0.15)))
 };
 
@@ -81,7 +87,7 @@ const lamina = (c: number, l: number) => junta(
   em(new RoundedBoxGeometry(l * 4.2, 0.035, 0.05, 2, 0.01), 0, 0.09, 0),
   em(new THREE.CylinderGeometry(0.018, 0.018, 0.15, 8), 0, 0, 0));
 
-const ALTURA: Record<Tipo, number> = { peao: 0.97, torre: 1.13, bispo: 1.43, dama: 1.49, rei: 1.7, cavalo: 1.3 };
+const ALTURA: Record<Tipo, number> = { peao: 0.97, torre: 1.13, bispo: 1.43, dama: 1.49, rei: 1.7, cavalo: 1.34 };
 
 export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): PecaViva {
   const pintura = novaPintura();
@@ -89,10 +95,10 @@ export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): Pec
   const metal = new THREE.MeshStandardMaterial({ color: lado === 'brancas' ? '#e2b04a' : '#9aa3b2', roughness: 0.28, metalness: 0.9 });
   const aco = new THREE.MeshStandardMaterial({ color: '#dfe6ee', roughness: 0.16, metalness: 0.95 });
   const materiais = [principal, metal, aco];
-  for (const m of materiais) aceitaSangue(m, pintura);
+  (['pedra', 'latao', 'aco'] as const).forEach((grao, i) => aceitaSangue(materiais[i], pintura, grao));
 
   const malha = (g: THREE.BufferGeometry, m: THREE.Material) => {
-    const x = new THREE.Mesh(g, m);
+    const x = new Movel(g, m);
     x.castShadow = true;
     x.receiveShadow = true;
     return x;
@@ -101,7 +107,7 @@ export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): Pec
   raiz.add(corpo);
   corpo.add(malha(guarda('c-' + tipo, corpos[tipo]), principal), malha(guarda('d-' + tipo, detalhes[tipo]), metal));
 
-  const peca: PecaViva = { tipo, lado, casa, raiz, corpo, pintura, materiais, altura: ALTURA[tipo], frente: lado === 'brancas' ? 0 : Math.PI, morrendo: false };
+  const peca: PecaViva = { tipo, lado, casa, raiz, corpo, pintura, materiais, altura: ALTURA[tipo], frente: lado === 'brancas' ? 0 : Math.PI, morrendo: false, moveis: [] };
   const mao = (r: number, m: THREE.Material) => malha(guarda('mao' + r, () => new THREE.SphereGeometry(r, 18, 14)), m);
   const segura = (x: number, y: number, z: number, ...o: THREE.Object3D[]) => {
     const g = new THREE.Group();
@@ -123,7 +129,7 @@ export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): Pec
       peca.esquerda = segura(-0.27, 0.62, -0.08, mao(0.062, principal));
       break;
     case 'dama': {
-      const orbe = new THREE.Mesh(guarda('orbe', () => new THREE.IcosahedronGeometry(0.075, 2)), new THREE.MeshStandardMaterial({ color: cor, emissive: cor, emissiveIntensity: 1.6, roughness: 0.2 }));
+      const orbe = new Movel(guarda('orbe', () => new THREE.IcosahedronGeometry(0.075, 2)), new THREE.MeshStandardMaterial({ color: cor, emissive: cor, emissiveIntensity: 1.5, roughness: 0.2 }));
       orbe.position.y = 0.62;
       const cajado = malha(guarda('cajado', () => junta(em(new THREE.CylinderGeometry(0.017, 0.022, 0.95, 10), 0, 0.08, 0), em(new THREE.TorusGeometry(0.085, 0.014, 8, 20, 4.4), 0, 0.62, 0, 0, 0, -0.62))), metal);
       peca.direita = segura(0.3, 0.68, -0.1, mao(0.055, principal), cajado, orbe);
@@ -151,6 +157,7 @@ export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): Pec
     case 'torre': break;
   }
   raiz.rotation.y = peca.frente;
+  raiz.traverse(o => { if (o instanceof Movel) peca.moveis.push(o); });
   return peca;
 }
 

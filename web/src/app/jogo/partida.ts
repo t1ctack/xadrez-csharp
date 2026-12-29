@@ -1,5 +1,5 @@
 import { computed, Injectable, signal } from '@angular/core';
-import type { Cena } from '../cena/cena';
+import type { Cena, Graficos } from '../cena/cena';
 import type { Lado, Tipo } from '../cena/pecas';
 import { Cancelada } from '../cena/tempo';
 import { Acontecimento, Estado, Final, Motor, Nivel } from './motor';
@@ -16,14 +16,18 @@ export interface Ajustes {
   cameraDeLuta: boolean;
   girar: boolean;
   rapido: boolean;
+  graficos: Graficos;
+  menosMovimento: boolean;
   volume: number;
+  musica: number;
 }
 
 interface Salva { lances: string[]; meu: Lado; ajustes: Ajustes; }
 
 const PADRAO: Ajustes = {
   modo: 'robo', nivel: 'normal', lado: 'brancas', cores: { brancas: '#f3ead8', pretas: '#2f6fe0' }, nomes: { brancas: '', pretas: '' },
-  sangue: true, cameraDeLuta: true, girar: true, rapido: false, volume: 0.8,
+  sangue: true, cameraDeLuta: true, girar: true, rapido: false, graficos: 'auto', volume: 0.8, musica: 0.6,
+  menosMovimento: matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 
 const le = <X>(chave: string): X | null => { try { return JSON.parse(localStorage.getItem(chave) ?? 'null') as X | null; } catch { return null; } };
@@ -83,8 +87,9 @@ export class Partida {
 
   private aplica() {
     const a = this.ajustes();
-    this.cena.configura({ cores: a.cores, sangue: a.sangue, cameraDeLuta: a.cameraDeLuta, ritmo: a.rapido ? 2.1 : 1 });
+    this.cena.configura({ cores: a.cores, sangue: a.sangue, cameraDeLuta: a.cameraDeLuta, ritmo: a.rapido ? 2.1 : 1, graficos: a.graficos, menosMovimento: a.menosMovimento });
     this.som.ajusta(a.volume);
+    this.som.ajustaMusica(a.musica);
     this.cena.vez(this.estado()?.vez ?? 'brancas');
   }
 
@@ -99,7 +104,7 @@ export class Partida {
   async continua() {
     const s = this.salva();
     if (!s) return;
-    this.muda({ ...s.ajustes, volume: this.ajustes().volume, sangue: this.ajustes().sangue });
+    this.muda({ ...s.ajustes, volume: this.ajustes().volume, musica: this.ajustes().musica, sangue: this.ajustes().sangue, graficos: this.ajustes().graficos, menosMovimento: this.ajustes().menosMovimento });
     await this.abre(s.lances, s.meu, false);
   }
 
@@ -114,6 +119,7 @@ export class Partida {
     this.lances.set([]);
     this.mortes.set([]);
     this.tela.set('jogo');
+    this.som.trilha(true);
     try {
       let e = await this.motor.nova();
       for (const l of lances) this.anota(await this.motor.jogar(l));
@@ -126,6 +132,7 @@ export class Partida {
       if (v !== this.versao) return;
       this.ocupada.set(false);
       this.guarda();
+      this.clima(e);
       if (!this.euJogo(e.vez)) await this.robo(v);
     } catch (e) { this.trata(e); }
   }
@@ -133,6 +140,12 @@ export class Partida {
   private anota(a: Acontecimento) {
     this.lances.update(x => [...x, a.lance]);
     if (a.captura) this.mortes.update(x => [...x, { peca: a.peca, cor: a.cor, vitima: a.captura!.peca }]);
+  }
+
+  /** Quanto mais mortes e menos peças, mais quente a música. Xeque acende tudo. */
+  private clima(e: Estado) {
+    const pecas = e.fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+    this.som.musica?.clima(0.2 + ((32 - pecas) / 24) * 0.5 + Math.min(0.1, this.lances().length / 400) + (e.xeque ? 0.4 : 0));
   }
 
   private guarda() {
@@ -201,11 +214,13 @@ export class Partida {
       // O robô já começa a pensar enquanto a animação roda.
       const resposta = !a.final && !this.euJogo(e.vez) ? this.motor.pensar(this.ajustes().nivel, 1600) : null;
       resposta?.catch(() => {});
+      if (a.captura || a.promocao || a.final) this.som.musica?.golpe(a.final || a.peca === 'rei' || a.captura?.peca === 'dama' ? 1 : a.promocao ? 0.9 : 0.72, a.peca === 'rei' ? 8 : 5.5);
       await this.cena.executa(a);
       if (v !== this.versao) return;
       this.cena.apressa(false);
       this.estado.set(e);
       this.cena.vez(e.vez);
+      this.clima(e);
       if (a.final) { this.termina(a.final); return; }
       this.guarda();
       if (this.ajustes().modo === 'dupla' && this.ajustes().girar) this.cena.lado(e.vez);
@@ -225,6 +240,7 @@ export class Partida {
 
   private termina(f: Final) {
     this.final.set(f);
+    this.som.trilha(false);
     this.ocupada.set(false);
     this.guarda();
     if (f.vencedor === 'empate') return;
@@ -245,6 +261,8 @@ export class Partida {
     this.escolhida = null;
     this.final.set(null);
     this.estado.set(era);
+    this.som.trilha(true);
+    this.clima(era);
     this.som.clique();
     void this.cena.arruma(era.fen, false);
     this.cena.vez(era.vez);
@@ -267,6 +285,7 @@ export class Partida {
   }
 
   sai() {
+    this.som.trilha(false);
     this.versao++;
     this.pensando.set(false);
     this.ocupada.set(false);

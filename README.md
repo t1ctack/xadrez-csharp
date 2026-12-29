@@ -17,7 +17,7 @@ Um xadrez comum, com todas as regras, em que cada peça tem o próprio jeito de 
 
 ![Os seis golpes: peão, torre, bispo, cavalo, dama e rei](docs/mortes.jpg)
 
-Roque, promoção, xeque, xeque-mate e empate também têm animação. Os sons são todos gerados por código, sem nenhum arquivo de áudio.
+Roque, promoção, xeque, xeque-mate e empate também têm animação. Os efeitos sonoros são gerados por código, e a trilha de batalha muda sozinha: começa só com cordas, e os tambores e metais entram quando a luta aperta.
 
 - **Contra o robô**, nos níveis fácil, normal e difícil, ou **duas pessoas** no mesmo aparelho.
 - Cada lado escolhe sua cor. A magia da dama e o LED do tabuleiro acompanham.
@@ -60,7 +60,11 @@ Sem a API no ar, o jogo funciona inteiro, só que sem o ranking.
 
 ### A cena
 
-- As peças são modeladas por código. O sangue é um pedaço de shader: cada peça guarda as próprias manchas e continua suja quando anda.
+- As peças são modeladas por código. Pedra, latão, aço, madeira e mármore vêm de ruído procedural, que gera cor, normal map e roughness na placa de vídeo. Nenhuma textura é baixada.
+- Depois de desenhar, a imagem passa por luz volumétrica, motion blur (da câmera e de cada peça), bloom e suavização de bordas. Se o aparelho não acompanhar, o jogo desliga efeitos sozinho. Também dá para escolher nas opções.
+- Fumaça, poeira e faíscas são partículas reaproveitadas, desenhadas em poucas chamadas.
+- A trilha é composta e sintetizada por `ferramentas/musica.py`, em três camadas que o jogo mistura.
+- O sangue é um pedaço de shader: cada peça guarda as próprias manchas e continua suja quando anda.
 - O corte do bispo divide a peça de verdade, com planos de corte.
 - As coreografias são funções assíncronas, que se leem de cima para baixo.
 

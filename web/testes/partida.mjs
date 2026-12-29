@@ -24,7 +24,7 @@ try {
   // Em uma subpasta, como no GitHub Pages.
   await pagina.goto(`http://127.0.0.1:${porta}/jogo/?teste`);
   await pagina.waitForSelector('xq-menu', { timeout: 60_000 });
-  await pagina.evaluate(() => window.xeque.partida.muda({ modo: 'robo', nivel: 'dificil', lado: 'brancas', rapido: true }));
+  await pagina.evaluate(() => window.xeque.partida.muda({ modo: 'robo', nivel: 'dificil', lado: 'brancas', rapido: true, graficos: 'leve' }));
   await pagina.getByRole('button', { name: 'Jogar', exact: true }).click();
   const minhaVez = n => pagina.waitForFunction(n => { const p = window.xeque.partida; return !p.ocupada() && p.lances().length === n; }, n, { timeout: 120_000 });
   const toca = async casa => { const { x, y } = await pagina.evaluate(c => window.xeque.cena.naTela(c), casa); await pagina.mouse.click(x, y); };
