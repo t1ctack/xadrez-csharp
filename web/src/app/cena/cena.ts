@@ -20,7 +20,8 @@ export interface Opcoes { cores: Record<Lado, string>; sangue: boolean; ritmo: n
 
 /** O palco 3D: tabuleiro, câmera, luzes e as peças. Não conhece as regras; só mostra o que o motor contou. */
 export class Cena {
-  aoTocar: (casa: string | null) => void = () => {};
+  /** Recebe a peça tocada e a casa do chão sob o dedo, que podem ser diferentes quando uma peça cobre a de trás. */
+  aoTocar: (peca: string | null, chao: string | null) => void = () => {};
   private readonly render: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
@@ -387,7 +388,7 @@ export class Cena {
     });
     t.addEventListener('pointermove', e => {
       const d = this.dedos.get(e.pointerId);
-      if (!d) { if (e.pointerType === 'mouse') t.style.cursor = this.casaSob(e.clientX, e.clientY) ? 'pointer' : 'grab'; return; }
+      if (!d) { if (e.pointerType === 'mouse') t.style.cursor = Object.values(this.sob(e.clientX, e.clientY)).some(Boolean) ? 'pointer' : 'grab'; return; }
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
       d.x = e.clientX;
       d.y = e.clientY;
@@ -399,7 +400,7 @@ export class Cena {
     });
     const solta = (e: PointerEvent) => {
       if (!this.dedos.delete(e.pointerId)) return;
-      if (e.type === 'pointerup' && this.arrastou < 8) this.aoTocar(this.casaSob(e.clientX, e.clientY));
+      if (e.type === 'pointerup' && this.arrastou < 8) { const { peca, chao } = this.sob(e.clientX, e.clientY); this.aoTocar(peca, chao); }
     };
     t.addEventListener('pointerup', solta);
     t.addEventListener('pointercancel', solta);
@@ -412,25 +413,24 @@ export class Cena {
   }
 
   private readonly mira = new THREE.Raycaster();
-  /** A casa sob o ponteiro. Tocar no corpo de uma peça vale como tocar na casa dela. */
-  private casaSob(cx: number, cy: number): string | null {
+  /** O que está sob o ponteiro: a peça mais próxima e a casa do chão. */
+  private sob(cx: number, cy: number): { peca: string | null; chao: string | null } {
     const r = this.tela.getBoundingClientRect(), ponto = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.mira.setFromCamera(ponto, this.camera);
     const raio = this.mira.ray, chao = new THREE.Vector3(), eixo = new THREE.Vector3(), topo = new THREE.Vector3();
-    let melhor: string | null = null, perto = Infinity;
+    let peca: string | null = null, perto = Infinity;
     for (const p of this.pecas.values()) {
       const base = p.raiz.position;
       const d = raio.distanceSqToSegment(eixo.copy(base).setY(0.15), topo.copy(base).setY(p.altura - 0.12), chao);
       const longe = raio.origin.distanceTo(base);
-      if (d < 0.062 && longe < perto) { perto = longe; melhor = p.casa; }
+      if (d < 0.062 && longe < perto) { perto = longe; peca = p.casa; }
     }
-    if (melhor) return melhor;
-    return raio.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), chao) ? casaEm(chao.x, chao.z) : null;
+    return { peca, chao: raio.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), chao) ? casaEm(chao.x, chao.z) : null };
   }
 
-  /** Onde a casa aparece na tela, em pixels. Usado nos testes. */
+  /** Onde tocar para escolher a casa, em pixels: a cabeça da peça ou, se vazia, o chão. Usado nos testes. */
   naTela(casa: string) {
-    const r = this.tela.getBoundingClientRect(), p = posicaoDa(casa).project(this.camera);
+    const r = this.tela.getBoundingClientRect(), p = posicaoDa(casa).setY((this.pecas.get(casa)?.altura ?? 0.2) - 0.2).project(this.camera);
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
   }
 
@@ -489,10 +489,6 @@ export class Cena {
     this.luzLed.color.copy(this.led.color);
     (this.escolhida.material as THREE.MeshBasicMaterial).opacity = 0.75 + 0.25 * Math.sin(this.relogio * 6);
     for (const p of [...this.pecas.values(), ...this.mortas]) {
-      p.piscar -= dt;
-      if (p.piscar < 0) p.piscar = 2 + Math.random() * 6;
-      const y = p.piscar < 0.12 ? 0.12 : 1;
-      for (const o of p.olhos) o.scale.y = y;
       p.raiz.updateMatrixWorld();
       p.pintura.inversa.value.copy(p.raiz.matrixWorld).invert();
     }

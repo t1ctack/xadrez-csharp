@@ -18,13 +18,11 @@ export interface PecaViva {
   esquerda?: THREE.Object3D;
   pernas?: THREE.Object3D;
   orbe?: THREE.Mesh;
-  olhos: THREE.Object3D[];
   pintura: Pintura;
   materiais: THREE.MeshStandardMaterial[];
   altura: number;
   frente: number;
   morrendo: boolean;
-  piscar: number;
 }
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -83,13 +81,6 @@ const lamina = (c: number, l: number) => junta(
   em(new RoundedBoxGeometry(l * 4.2, 0.035, 0.05, 2, 0.01), 0, 0.09, 0),
   em(new THREE.CylinderGeometry(0.018, 0.018, 0.15, 8), 0, 0, 0));
 
-const olho = guarda('olho', () => new THREE.SphereGeometry(0.043, 14, 10));
-const pupila = guarda('pupila', () => new THREE.SphereGeometry(0.022, 10, 8));
-const branco = new THREE.MeshStandardMaterial({ color: '#fff7e8', roughness: 0.3, emissive: '#fff1d0', emissiveIntensity: 0.25 });
-const preto = new THREE.MeshStandardMaterial({ color: '#0b0a0c', roughness: 0.15 });
-const ALTURA_OLHOS: Record<Tipo, [number, number, number]> = {
-  peao: [0.78, 0.195, 0.075], torre: [0.68, 0.225, 0.085], bispo: [0.97, 0.18, 0.065], dama: [1.1, 0.145, 0.06], rei: [1.14, 0.175, 0.07], cavalo: [1.13, 0.43, 0.085],
-};
 const ALTURA: Record<Tipo, number> = { peao: 0.97, torre: 1.13, bispo: 1.43, dama: 1.49, rei: 1.7, cavalo: 1.3 };
 
 export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): PecaViva {
@@ -110,20 +101,7 @@ export function criaPeca(tipo: Tipo, lado: Lado, casa: string, cor: string): Pec
   raiz.add(corpo);
   corpo.add(malha(guarda('c-' + tipo, corpos[tipo]), principal), malha(guarda('d-' + tipo, detalhes[tipo]), metal));
 
-  const olhos: THREE.Object3D[] = [];
-  const [ay, az, ax] = ALTURA_OLHOS[tipo];
-  for (const s of [-1, 1]) {
-    const o = new THREE.Group();
-    o.position.set(ax * s, ay, -az);
-    if (tipo === 'cavalo') o.rotation.y = -s * 0.9;
-    const p = new THREE.Mesh(pupila, preto);
-    p.position.z = -0.029;
-    o.add(new THREE.Mesh(olho, branco), p);
-    corpo.add(o);
-    olhos.push(o);
-  }
-
-  const peca: PecaViva = { tipo, lado, casa, raiz, corpo, olhos, pintura, materiais, altura: ALTURA[tipo], frente: lado === 'brancas' ? 0 : Math.PI, morrendo: false, piscar: 1 + Math.random() * 6 };
+  const peca: PecaViva = { tipo, lado, casa, raiz, corpo, pintura, materiais, altura: ALTURA[tipo], frente: lado === 'brancas' ? 0 : Math.PI, morrendo: false };
   const mao = (r: number, m: THREE.Material) => malha(guarda('mao' + r, () => new THREE.SphereGeometry(r, 18, 14)), m);
   const segura = (x: number, y: number, z: number, ...o: THREE.Object3D[]) => {
     const g = new THREE.Group();

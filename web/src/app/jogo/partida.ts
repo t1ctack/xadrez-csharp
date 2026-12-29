@@ -60,7 +60,7 @@ export class Partida {
   async liga(cena: Cena, som: Som) {
     this.cena = cena;
     this.som = som;
-    cena.aoTocar = c => this.toca(c);
+    cena.aoTocar = (peca, chao) => this.toca(peca, chao);
     this.aplica();
     try {
       this.motor = new Motor();
@@ -143,16 +143,20 @@ export class Partida {
 
   // ---------------------------------------------------------------- jogadas
 
-  private toca(casa: string | null) {
+  private toca(peca: string | null, chao: string | null) {
     this.som.acorda();
     if (this.tela() !== 'jogo') return;
     if (this.ocupada()) { this.cena.apressa(true); return; }
     const e = this.estado();
     if (!e || this.final() || this.promovendo() || !this.euJogo(e.vez)) return;
-    if (this.escolhida && casa) {
-      const opcoes = e.lances.filter(l => l.startsWith(this.escolhida + casa));
-      if (opcoes.length > 1) { this.promovendo.set({ de: this.escolhida, para: casa }); return; }
-      if (opcoes.length) { void this.joga(opcoes[0]); return; }
+    // Com uma peça escolhida, vale o primeiro destino possível: a peça tocada ou a casa atrás dela.
+    const destino = [peca, chao].find(c => c && e.lances.some(l => l.startsWith(this.escolhida + c)));
+    const casa = peca ?? chao;
+    if (this.escolhida && destino) {
+      const opcoes = e.lances.filter(l => l.startsWith(this.escolhida + destino));
+      if (opcoes.length > 1) { this.promovendo.set({ de: this.escolhida, para: destino }); return; }
+      void this.joga(opcoes[0]);
+      return;
     }
     const daqui = casa ? e.lances.filter(l => l.startsWith(casa)) : [];
     if (!casa || casa === this.escolhida || !daqui.length) {
