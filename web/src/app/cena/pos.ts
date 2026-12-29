@@ -164,7 +164,8 @@ export class Pos {
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (this.primeira) { this.vpAntes.copy(this.vp); this.primeira = false; }
     const desfaz = this.vp.clone().invert(), tudo = this.nivel > 1, borra = tudo && this.borrao;
-    let andou = false;
+    // Os primeiros quadros passam pelo caminho completo, para o primeiro golpe não engasgar preparando os shaders.
+    let andou = borra && quadroAtual < 4;
     if (borra) for (const m of moveis) if (m.mexeu()) { andou = true; break; }
 
     if (borra && andou) {
