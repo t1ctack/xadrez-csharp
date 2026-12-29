@@ -52,7 +52,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; co
 .cor.outra.usada { background: var(--c); }
 .cor.outra input { position: absolute; inset: -8px; width: 200%; height: 200%; opacity: 0; cursor: pointer; }
 xq-menu .bt { width: 100%; flex: none; }
-xq-menu .bt.cheio { min-height: 54px; font-size: 19px; }
+xq-menu .bt.cheio { min-height: 54px; font-size: 19px; position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 6px #0c0e13; }
 details { border-top: 1px solid var(--linha); padding-top: 14px; }
 summary { cursor: pointer; font-weight: 600; }
 .chave { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
