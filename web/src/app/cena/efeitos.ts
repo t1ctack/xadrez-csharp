@@ -73,7 +73,7 @@ export class Efeitos {
     m.position.copy(onde).setY(0.03);
     this.cena.add(m);
     const fim = () => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); };
-    void this.tempo.anima(dur, k => { m.scale.setScalar(0.1 + raio * k); m.material.opacity = 0.9 * (1 - k); }, sai).then(fim, fim);
+    void this.tempo.anima(dur, k => { m.scale.setScalar(0.1 + raio * k); m.material.opacity = 0.4 * (1 - k) ** 1.5; }, sai).then(fim, fim);
   }
 
   /** O rastro da lâmina: um arco em volta de quem golpeia, que passa pela vítima e some. */
