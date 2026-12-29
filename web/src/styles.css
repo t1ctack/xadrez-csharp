@@ -117,6 +117,7 @@ xq-placar { display: grid; gap: 14px; }
 .barras i { height: 12px; border-radius: 3px; background: var(--sangue); }
 .barras b { text-align: right; }
 
+@media (min-width: 900px) and (max-width: 1180px) { .jogadores { width: 178px; left: 14px; } .lances { width: 172px; right: 14px; } }
 @media (min-width: 900px) { .no-menu canvas { left: 392px; width: calc(100% - 392px); } }
 @media (max-width: 899px) {
   xq-menu { inset: auto 0 0; width: auto; max-height: 72%; padding: 22px 18px max(18px, env(safe-area-inset-bottom)); gap: 15px; border-right: 0; border-top: 1px solid var(--linha); border-radius: 18px 18px 0 0; }

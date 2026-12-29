@@ -2,7 +2,7 @@ name: Testar e publicar
 
 on:
   push:
-    branches: [main, jogo]
+    branches: [main]
   pull_request:
 
 permissions:

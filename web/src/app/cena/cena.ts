@@ -355,7 +355,8 @@ export class Cena {
   lado(l: Lado, jaEsta = false) {
     const alvo = l === 'brancas' ? 0 : Math.PI;
     this.orbita.azA = alvo;
-    this.orbita.elA = 0.76;
+    // Na tela em pé sobra altura: a câmera sobe e as casas ficam maiores para o dedo.
+    this.orbita.elA = this.camera.aspect < 0.8 ? 1.02 : 0.76;
     if (jaEsta) this.orbita.az = alvo;
   }
 

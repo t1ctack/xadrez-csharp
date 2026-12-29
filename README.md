@@ -15,6 +15,8 @@ Um xadrez comum, com todas as regras, em que cada peça tem o próprio jeito de 
 | Dama | Explode com magia da cor dela |
 | Rei | Um pouco de cada, na ordem |
 
+![Os seis golpes: peão, torre, bispo, cavalo, dama e rei](docs/mortes.jpg)
+
 Roque, promoção, xeque, xeque-mate e empate também têm animação. Os sons são todos gerados por código, sem nenhum arquivo de áudio.
 
 - **Contra o robô**, nos níveis fácil, normal e difícil, ou **duas pessoas** no mesmo aparelho.
@@ -38,6 +40,8 @@ flowchart LR
   end
   A -- "vitória, lance a lance" --> API
 ```
+
+Sem a API no ar, o jogo funciona inteiro, só que sem o ranking.
 
 | Pasta | O que tem |
 |---|---|
