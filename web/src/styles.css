@@ -137,6 +137,8 @@ xq-placar { display: grid; gap: 14px; }
 @media (max-width: 899px) and (orientation: landscape) {
   xq-menu { inset: 0 auto 0 0; width: 330px; max-height: none; border-radius: 0; }
   .no-menu canvas { left: 330px; width: calc(100% - 330px); height: 100%; }
+}
+@media (max-width: 899px) and (max-height: 520px) and (orientation: landscape) {
   .jogadores { right: auto; width: 180px; grid-template-columns: 1fr; }
   .barra { left: auto; right: 8px; top: 8px; bottom: 8px; flex-direction: column; }
   .barra button { min-width: 66px; min-height: 0; }
