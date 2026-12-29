@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Xeque.Motor/Xeque.Motor.csproj" />
+    <Project Path="src/Xeque.Navegador/Xeque.Navegador.csproj" />
+    <Project Path="src/Xeque.Api/Xeque.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Xeque.Testes/Xeque.Testes.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,79 @@
+name: Testar e publicar
+
+on:
+  push:
+    branches: [main, jogo]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jogo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes em .NET com PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      banco:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: testes, POSTGRES_DB: xeque }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:testes@localhost:5432/xeque
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test tests/Xeque.Testes -c Release
+      - name: A imagem da API sobe
+        run: docker build -t api . && docker run --rm --network host -e DATABASE_URL -d --name api api && for i in $(seq 20); do curl -fs localhost:8080/saude && exit 0; sleep 1; done; docker logs api; exit 1
+
+  montagem:
+    name: Montar o jogo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Motor em WebAssembly
+        run: |
+          dotnet workload install wasm-tools
+          dotnet publish src/Xeque.Navegador -c Release -o publicado
+          mkdir -p web/public/motor
+          cp -r publicado/wwwroot/_framework web/public/motor/
+          ls -la web/public/motor/_framework
+          test -f web/public/motor/_framework/dotnet.js
+      - name: Tela em Angular
+        working-directory: web
+        env: { API_URL: "${{ vars.API_URL }}" }
+        run: |
+          npm ci
+          printf '{ "api": "%s" }\n' "$API_URL" > public/config.json
+          npm run build
+          touch dist/.nojekyll
+      - name: Uma partida de verdade no navegador
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          node testes/partida.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web/dist }
+
+  publicacao:
+    name: Publicar
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [testes, montagem]
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

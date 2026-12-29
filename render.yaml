@@ -1,0 +1,12 @@
+# Publica a API no plano gratuito do Render. O endereço do banco é colado no painel deles, nunca aqui.
+services:
+  - type: web
+    name: xadrez-csharp-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /saude
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SITES
+        value: https://t1ctack.github.io
