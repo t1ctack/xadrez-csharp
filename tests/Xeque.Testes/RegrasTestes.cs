@@ -77,6 +77,7 @@ public class RegrasTestes
     private static Acontecimento Jogar(string? fen, string lances)
     {
         var partida = new Partida(fen);
-        return lances.Split(' ').Select(partida.Jogar).Last();
+        // O ToArray garante que todos os lances sejam jogados: sem ele, o Last pula direto para o último.
+        return lances.Split(' ').Select(partida.Jogar).ToArray()[^1];
     }
 }
