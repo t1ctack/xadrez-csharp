@@ -413,7 +413,7 @@ export class Cena {
   }
 
   private readonly mira = new THREE.Raycaster();
-  /** O que está sob o ponteiro: a peça mais próxima e a casa do chão. */
+  /** O que está sob o ponteiro: a casa do chão e a peça cujo corpo passa mais perto do dedo; no empate, a da frente. */
   private sob(cx: number, cy: number): { peca: string | null; chao: string | null } {
     const r = this.tela.getBoundingClientRect(), ponto = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.mira.setFromCamera(ponto, this.camera);
@@ -422,8 +422,8 @@ export class Cena {
     for (const p of this.pecas.values()) {
       const base = p.raiz.position;
       const d = raio.distanceSqToSegment(eixo.copy(base).setY(0.15), topo.copy(base).setY(p.altura - 0.12), chao);
-      const longe = raio.origin.distanceTo(base);
-      if (d < 0.062 && longe < perto) { perto = longe; peca = p.casa; }
+      const nota = d + raio.origin.distanceTo(base) * 0.015;
+      if (d < 0.062 && nota < perto) { perto = nota; peca = p.casa; }
     }
     return { peca, chao: raio.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), chao) ? casaEm(chao.x, chao.z) : null };
   }

@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
+        with: { global-json-file: global.json }
       - run: dotnet test tests/Xeque.Testes -c Release
       - name: A imagem da API sobe
         run: docker build -t api . && docker run --rm --network host -e DATABASE_URL -d --name api api && for i in $(seq 20); do curl -fs localhost:8080/saude && exit 0; sleep 1; done; docker logs api; exit 1
@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
+        with: { global-json-file: global.json }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - name: Motor em WebAssembly

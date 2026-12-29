@@ -12,7 +12,7 @@ var endereco = builder.Configuration["DATABASE_URL"] ?? builder.Configuration.Ge
     ?? throw new InvalidOperationException("Defina DATABASE_URL com o endereço do PostgreSQL.");
 var sites = (builder.Configuration["SITES"] ?? "https://t1ctack.github.io,http://localhost:4200").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-builder.Services.AddNpgsqlDataSource(Conexao.Ler(endereco));
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(Conexao.Ler(endereco)));
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(sites).WithMethods("GET", "POST").WithHeaders("Content-Type")));
